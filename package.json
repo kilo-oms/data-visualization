@@ -1,0 +1,36 @@
+{
+  "name": "cboe-mbo-test-subscriber",
+  "version": "1.0.0",
+  "description": "TypeScript test subscriber for CBOE MBO processing FlatBuffer messages",
+  "main": "dist/enhanced_test_subscriber.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "npm run build && node dist/enhanced_test_subscriber.js",
+    "dev": "ts-node src/EnhancedMBOSubscriber.ts",
+    "test": "npm run build && node dist/enhanced_test_subscriber.js --verbose",
+    "clean": "rm -rf dist",
+    "generate-flatbuf": "flatc --ts -o src/generated schema/orderbook.fbs"
+  },
+  "keywords": [
+    "zmq",
+    "flatbuffers",
+    "mbo",
+    "market-data",
+    "subscriber",
+    "typescript"
+  ],
+  "author": "Hoang Nguyen & Tan A. Pham",
+  "license": "MIT",
+  "dependencies": {
+    "flatbuffers": "^2.0.0",
+    "zeromq": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.13",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.2"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}
