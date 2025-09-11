@@ -103,6 +103,7 @@ export interface Envelope {
 export interface ParsedMessage {
     timestamp: string;
     topic: string;
+    symbol: string;
     message_count: number;
     size_bytes: number;
     envelope: Envelope;
@@ -120,6 +121,7 @@ export interface SubscriberConfig {
     topics?: string[];
     logFile?: string;
     rawDataFile?: string;
+    jsonLogFile?: string;
     verbose?: boolean;
     statsInterval?: number;
 }

@@ -27,6 +27,7 @@ export class EnhancedMBOSubscriber {
     private readonly topics: string[];
     private readonly logFile: string;
     private readonly rawDataFile: string;
+    private readonly jsonLogFile: string;
     private readonly verbose: boolean;
     private readonly statsInterval: number;
 
@@ -46,6 +47,7 @@ export class EnhancedMBOSubscriber {
         this.topics = config.topics || ['mbo_snapshot', 'mbo_delta'];
         this.logFile = config.logFile || 'mbo_enhanced_output.jsonl';
         this.rawDataFile = config.rawDataFile || 'mbo_mbp_raw_data.bin';
+        this.jsonLogFile = config.jsonLogFile || 'parsed_data.jsonl';
         this.verbose = config.verbose || false;
         this.statsInterval = config.statsInterval || 30000; // 30 seconds
     }
@@ -56,6 +58,7 @@ export class EnhancedMBOSubscriber {
         console.log(`📋 Topics: ${this.topics.join(', ')}`);
         console.log(`📝 Log file: ${this.logFile}`);
         console.log(`📦 Raw data file: ${this.rawDataFile}`);
+        console.log(`📋 JSON log file: ${this.jsonLogFile}`);
         console.log('');
 
         try {
@@ -93,9 +96,18 @@ export class EnhancedMBOSubscriber {
             throw new Error('Socket not initialized');
         }
 
-        for await (const [topic, message] of this.socket) {
+        for await (const frames of this.socket) {
             try {
-                const topicStr = topic.toString();
+                // Handle three-frame format: [topic][symbol][data]
+                if (frames.length < 3) {
+                    console.error(`❌ Expected 3 frames [topic][symbol][data], got ${frames.length} frames`);
+                    this.messageStats.errors++;
+                    continue;
+                }
+
+                const topicStr = frames[0].toString();
+                const symbol = frames[1].toString();
+                const message = frames[2];
                 const timestamp = new Date().toISOString();
 
                 this.messageCount++;
@@ -104,6 +116,7 @@ export class EnhancedMBOSubscriber {
 
                 console.log(`\n📨 [${timestamp}] Message #${this.messageCount}`);
                 console.log(`   Topic: ${topicStr}`);
+                console.log(`   Symbol: ${symbol}`);
                 console.log(`   Size: ${message.length} bytes`);
 
                 // Log raw data for all messages (MBO/MBP)
@@ -132,6 +145,7 @@ export class EnhancedMBOSubscriber {
                     const parsedMessage: ParsedMessage = {
                         timestamp,
                         topic: topicStr,
+                        symbol: symbol,
                         message_count: this.messageCount,
                         size_bytes: message.length,
                         envelope
@@ -139,6 +153,15 @@ export class EnhancedMBOSubscriber {
 
                     // Log to file
                     this.logMessage(parsedMessage);
+
+                    // Log parsed JSON data after flatbuffer parsing
+                    this.logParsedJson({
+                        timestamp,
+                        topic: topicStr,
+                        symbol: symbol,
+                        message_count: this.messageCount,
+                        parsed_data: envelope.data
+                    });
 
                     if (this.verbose) {
                         console.log('   Full JSON:');
@@ -308,6 +331,21 @@ export class EnhancedMBOSubscriber {
         fs.appendFileSync(this.logFile, logLine, 'utf8');
     }
 
+    private logParsedJson(data: {
+        timestamp: string;
+        topic: string;
+        symbol: string;
+        message_count: number;
+        parsed_data: any;
+    }): void {
+        const logLine = JSON.stringify(data) + '\n';
+        fs.appendFileSync(this.jsonLogFile, logLine, 'utf8');
+        
+        if (this.verbose) {
+            console.log(`   📄 JSON logged to: ${this.jsonLogFile}`);
+        }
+    }
+
     private logRawBinaryData(rawMessage: Buffer): void {
         // Write raw binary data directly to file
         // Each message is one line (message + newline separator)
@@ -383,6 +421,7 @@ function parseArgs(): SubscriberConfig {
         topics: ['mbo_snapshot', 'mbo_delta', 'mbp_snapshot', 'mbp_delta'],
         logFile: 'mbo_enhanced_output.jsonl',
         rawDataFile: 'mbo_mbp_raw_data.bin',
+        jsonLogFile: 'parsed_data.jsonl',
         verbose: false,
         statsInterval: 30000
     };
@@ -405,6 +444,10 @@ function parseArgs(): SubscriberConfig {
             case '-r':
                 config.rawDataFile = args[++i];
                 break;
+            case '--json-log':
+            case '-j':
+                config.jsonLogFile = args[++i];
+                break;
             case '--verbose':
             case '-v':
                 config.verbose = true;
@@ -426,6 +469,7 @@ Options:
   -t, --topics <list>            Comma-separated topics (default: mbo_snapshot,mbo_delta,mbp_snapshot,mbp_delta)
   -l, --log <file>               Parsed messages log file (default: mbo_enhanced_output.jsonl)
   -r, --raw-data <file>          Raw binary data file (default: mbo_mbp_raw_data.bin)
+  -j, --json-log <file>          Parsed JSON data log file (default: parsed_data.jsonl)
   -s, --stats-interval <sec>     Stats reporting interval in seconds (default: 30)
   -v, --verbose                  Enable verbose output with detailed message content
   -h, --help                     Show this help
@@ -434,8 +478,8 @@ Examples:
   npm run dev
   npm run dev -- --endpoint tcp://localhost:5578 --verbose
   npm run dev -- --topics mbo_snapshot,mbp_snapshot --log snapshots.jsonl
-  npm run dev -- --topics mbp_delta --log deltas.jsonl --raw-data raw_deltas.bin
-  npm run dev -- --raw-data full_raw_data.bin --verbose
+  npm run dev -- --topics mbp_delta --log deltas.jsonl --raw-data raw_deltas.bin --json-log parsed_deltas.jsonl
+  npm run dev -- --raw-data full_raw_data.bin --json-log full_parsed.jsonl --verbose
   npm run dev -- -e tcp://192.168.1.100:6677 -v -s 10
 
 Build and run:

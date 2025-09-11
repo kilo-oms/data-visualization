@@ -1,0 +1,111 @@
+namespace md;
+
+// --- ENUMS ---
+enum Kind : byte { Add, Modify, Remove, Trade }
+enum Side : byte { Buy, Sell }
+
+// --- DELTA MBP (Market By Price) PATCH ---
+// Phân chia bids/asks, best_bid & best_ask chỉ là giá (ulong)
+table DeltaBatchMBP {
+  symbol: string;
+  seq_start: ulong;
+  seq_end: ulong;
+  bids: [OrderLevel];
+  asks: [OrderLevel];
+  best_bid: ulong;
+  best_ask: ulong;
+  time: ulong;
+}
+
+// --- DELTA MBO (Market By Order) PATCH ---
+// Phân chia bids/asks, best_bid & best_ask chỉ là giá (ulong)
+table DeltaBatchMBO {
+  symbol: string;
+  seq_start: ulong;
+  seq_end: ulong;
+  bids: [OrderMsgLevel];
+  asks: [OrderMsgLevel];
+  best_bid: ulong;
+  best_ask: ulong;
+}
+
+// --- PRICE-LEVEL FOR MBP SNAPSHOT ---
+table OrderLevel {
+  price: ulong;
+  qty: uint;
+  order_count: uint;
+}
+
+// --- DELTA EVENT (was BookDeltaEvent in C++) ---
+table FBBookDeltaEvent {
+  kind: Kind;
+  order_id: ulong;
+  price: ulong;
+  qty: uint;
+  side: Side;
+  seq: ulong;
+}
+
+// --- MBP SNAPSHOT ---
+table MBPSnapshot {
+  symbol: string;
+  seq_start: ulong;
+  seq_end: ulong;
+  bids: [OrderLevel];
+  asks: [OrderLevel];
+  best_bid: ulong;
+  best_ask: ulong;
+  time: ulong;
+}
+
+// --- ORDER-LEVEL FOR MBO SNAPSHOT ---
+table OrderMsgOrder {
+  id: ulong;
+  qty: uint;
+  side: Side;
+}
+
+table OrderMsgLevel {
+  price: ulong;
+  orders: [OrderMsgOrder];
+}
+
+// --- DELTA BATCH (Batch of BookDeltaEvent for streaming) ---
+table DeltaBatch {
+  symbol: string;               // e.g. "AAPL"
+  seq_start: ulong;             // first delta in batch
+  seq_end: ulong;               // last delta in batch
+  events: [FBBookDeltaEvent];   // array of deltas
+}
+
+// --- FULL BOOK SNAPSHOT ---
+table OrderBookSnapshot {
+  symbol: string;
+  seq: ulong;
+  buy_side: [OrderMsgLevel];
+  sell_side: [OrderMsgLevel];
+  recent_trade_price: ulong;
+  recent_trade_qty: uint;
+}
+
+// --- MBO SNAPSHOT ---
+table MBOSnapshot {
+  symbol: string;
+  seq: ulong;
+  bids: [OrderMsgLevel];
+  asks: [OrderMsgLevel];
+  best_bid: ulong;
+  best_ask: ulong;
+  time: ulong;
+}
+
+// --- UNION & ENVELOPE ĐỂ TRUYỀN MESSAGE ---
+union BookMsg { DeltaBatch, DeltaBatchMBO, DeltaBatchMBP, OrderBookSnapshot, MBPSnapshot, MBOSnapshot }
+
+table Envelope {
+  msg: BookMsg;
+}
+
+// --- Default root: For pure delta streaming: DeltaBatch
+// For mixed messages, set root_type Envelope and pass either type
+root_type Envelope;
